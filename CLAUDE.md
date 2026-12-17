@@ -44,3 +44,4 @@ Request flow: router → `validate` → controller → service → Prisma. New f
 ## Docs
 
 - `PRD.md`: product purpose, features, business rules and open questions. Read it before changing behaviour, validation or anything a client sees, and when a rule in the code looks wrong.
+- `ROADMAP.md`: planned tasks in priority order. Read it when choosing the next task or when a change touches a planned feature.
