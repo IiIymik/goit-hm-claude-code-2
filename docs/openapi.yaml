@@ -198,7 +198,15 @@ paths:
       description: |
         Returns one page of the current user's items.
 
-        - Newest first (`createdAt` descending) by default.
+        - Newest first (`createdAt` descending) by default. `sort` and
+          `order` choose another order; see those parameters.
+        - The server filters, then sorts, then takes the page. `totalItems`
+          and `totalPages` do not depend on the sort.
+        - Items with the same value in the sort field come newest first (by
+          `createdAt`, then `id`) whatever `order` is, so paging through a
+          sorted list with no changes in between returns every item once.
+        - The response states the applied `sort` and `order`, with
+          defaults filled in.
         - `page` starts at 1. `perPage` defaults to 20, with a maximum of 100.
         - A page past the end returns an empty `items` list.
       security:
@@ -228,10 +236,24 @@ paths:
         - name: sort
           in: query
           description: |
-            **Not implemented yet.** The field to sort by. Defaults to
-            `createdAt`. Today the server ignores this parameter and always
-            sorts newest first.
-          x-not-implemented: true
+            The field to sort by. Defaults to `createdAt`. Values are matched
+            exactly, case included; an empty, unknown or repeated value is a
+            400.
+
+            - `rating`, `completedAt`, `createdAt`, `updatedAt`: by value,
+              lowest or earliest first for `asc`.
+            - `title`: alphabetical, ignoring case. Natural order across
+              alphabets: punctuation and digits first, an accented letter
+              beside its base letter ("Élan" between "Dune" and "Zelda"),
+              Latin before Cyrillic.
+            - `status`: lifecycle order, `planned`, `in_progress`,
+              `completed` for `asc`.
+            - `type`: alphabetical, `book`, `game`, `movie`, `series` for
+              `asc`.
+
+            Items with no value in the field (`rating` and `completedAt` of
+            an item that is not completed) come last for both `asc` and
+            `desc`, newest first.
           schema:
             type: string
             enum:
@@ -240,9 +262,10 @@ paths:
         - name: order
           in: query
           description: |
-            **Not implemented yet.** The sort direction. Defaults to `desc`.
-            Today the server ignores this parameter.
-          x-not-implemented: true
+            The sort direction. Defaults to `desc` for every field. Without
+            `sort` it applies to `createdAt`: `?order=asc` returns the oldest
+            items first. Values are matched exactly, case included; an
+            empty, unknown or repeated value is a 400.
           schema:
             type: string
             enum: [asc, desc]
@@ -292,8 +315,28 @@ paths:
                         updatedAt: "2026-12-14T10:37:34.631Z"
                     page: 1
                     perPage: 2
+                    sort: createdAt
+                    order: desc
                     totalItems: 44
                     totalPages: 22
+                sortByRating:
+                  summary: "GET /media?status=completed&sort=rating&order=desc&perPage=1"
+                  value:
+                    items:
+                      - id: 44
+                        title: Dune
+                        type: book
+                        status: completed
+                        rating: 5
+                        completedAt: "2026-12-15T22:37:34.631Z"
+                        createdAt: "2026-12-15T10:37:34.631Z"
+                        updatedAt: "2026-12-15T10:37:34.631Z"
+                    page: 1
+                    perPage: 1
+                    sort: rating
+                    order: desc
+                    totalItems: 16
+                    totalPages: 16
         "400":
           description: A query parameter is invalid.
           content:
@@ -308,6 +351,13 @@ paths:
                     errors:
                       perPage:
                         - "Too big: expected number to be <=100"
+                invalidSort:
+                  summary: "GET /media?sort=Rating"
+                  value:
+                    message: 'sort: Invalid option: expected one of "title"|"type"|"status"|"rating"|"completedAt"|"createdAt"|"updatedAt"'
+                    errors:
+                      sort:
+                        - 'Invalid option: expected one of "title"|"type"|"status"|"rating"|"completedAt"|"createdAt"|"updatedAt"'
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -707,7 +757,7 @@ components:
 
     MediaPage:
       type: object
-      required: [items, page, perPage, totalItems, totalPages]
+      required: [items, page, perPage, sort, order, totalItems, totalPages]
       properties:
         items:
           type: array
@@ -717,6 +767,14 @@ components:
           type: integer
         perPage:
           type: integer
+        sort:
+          type: string
+          description: The applied sort field; `createdAt` when not given.
+          enum: [title, type, status, rating, completedAt, createdAt, updatedAt]
+        order:
+          type: string
+          description: The applied sort direction; `desc` when not given.
+          enum: [asc, desc]
         totalItems:
           type: integer
           description: The number of items that match the filters.

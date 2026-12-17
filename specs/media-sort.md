@@ -72,3 +72,10 @@ None. The user settled the last four on 2026-12-17:
 - Title order ignores case in every alphabet and follows natural alphabetical order across alphabets.
 - The response states the applied `sort` and `order`.
 - The ROADMAP task is renamed to "sort the media list by any field".
+
+## Decisions
+
+Made during implementation on 2026-12-17:
+
+- **Title order does not depend on the server**: titles are compared with a collation pinned to the `en` locale. Without it the order followed the server's own locale: Cyrillic came first under `uk_UA`, and "Ä" came after "Z" under `sv_SE`.
+- **Where the sorting happens**: SQLite sorts and pages every field except `title`, as the list did before sorting. `status` is stored as text, and its alphabetical order is the lifecycle order reversed, so its direction is flipped. SQLite cannot order titles across alphabets, so for `title` the server loads only the id, title and creation date of the matching items, sorts them in memory, then reads the page's items by id. The first version loaded and sorted whole items in memory for every field; the code review found that every request then read the user's entire list.

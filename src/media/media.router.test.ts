@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "../app.ts";
 import { prisma } from "../db/prisma.ts";
 
+function titlesOf(body: unknown): string[] {
+  return (body as { items: { title: string }[] }).items.map((i) => i.title);
+}
+
 // An agent keeps the session cookie between requests, like a browser.
 let agent = request.agent(app);
 
@@ -159,6 +163,162 @@ describe("GET /media", () => {
     expect(res.status).toBe(400);
     expect(res.body).toHaveProperty("errors.page");
   });
+
+  it("states the applied sort and order, with defaults", async () => {
+    const res = await agent.get("/media");
+
+    expect(res.body).toMatchObject({ sort: "createdAt", order: "desc" });
+  });
+
+  it("applies order without sort to createdAt", async () => {
+    await agent.post("/media").send({ title: "First", type: "book" });
+    await agent.post("/media").send({ title: "Second", type: "book" });
+    // Two requests can share a millisecond; make the age difference explicit.
+    await prisma.mediaItem.updateMany({
+      where: { title: "First" },
+      data: { createdAt: new Date("2026-01-01T00:00:00Z") },
+    });
+
+    const res = await agent.get("/media?order=asc");
+
+    expect(res.body).toMatchObject({
+      items: [{ title: "First" }, { title: "Second" }],
+      sort: "createdAt",
+      order: "asc",
+    });
+  });
+
+  it("sorts by rating with empty ratings last", async () => {
+    await agent.post("/media").send({ title: "Unrated", type: "book" });
+    await agent
+      .post("/media")
+      .send({ title: "Good", type: "book", status: "completed", rating: 4 });
+    await agent
+      .post("/media")
+      .send({ title: "Okay", type: "book", status: "completed", rating: 2 });
+
+    const asc = await agent.get("/media?sort=rating&order=asc");
+    const desc = await agent.get("/media?sort=rating&order=desc");
+
+    expect(titlesOf(asc.body)).toEqual(["Okay", "Good", "Unrated"]);
+    expect(titlesOf(desc.body)).toEqual(["Good", "Okay", "Unrated"]);
+  });
+
+  it("sorts status in lifecycle order", async () => {
+    await agent.post("/media").send({ title: "P", type: "book" });
+    await agent
+      .post("/media")
+      .send({ title: "C", type: "book", status: "completed", rating: 3 });
+    await agent
+      .post("/media")
+      .send({ title: "I", type: "book", status: "in_progress" });
+
+    const asc = await agent.get("/media?sort=status&order=asc");
+    const desc = await agent.get("/media?sort=status&order=desc");
+
+    expect(titlesOf(asc.body)).toEqual(["P", "I", "C"]);
+    expect(titlesOf(desc.body)).toEqual(["C", "I", "P"]);
+  });
+
+  it("sorts type alphabetically", async () => {
+    for (const type of ["series", "book", "movie", "game"]) {
+      await agent.post("/media").send({ title: type, type });
+    }
+
+    const asc = await agent.get("/media?sort=type&order=asc");
+    const desc = await agent.get("/media?sort=type&order=desc");
+
+    expect(titlesOf(asc.body)).toEqual(["book", "game", "movie", "series"]);
+    expect(titlesOf(desc.body)).toEqual(["series", "movie", "game", "book"]);
+  });
+
+  it("puts empty values last, newest first, in both directions", async () => {
+    await agent.post("/media").send({ title: "Empty old", type: "book" });
+    await agent
+      .post("/media")
+      .send({ title: "Done", type: "book", status: "completed", rating: 3 });
+    await agent.post("/media").send({ title: "Empty new", type: "book" });
+    // Two requests can share a millisecond; make the ages explicit.
+    await prisma.mediaItem.updateMany({
+      where: { title: "Empty old" },
+      data: { createdAt: new Date("2026-01-01T00:00:00Z") },
+    });
+    await prisma.mediaItem.updateMany({
+      where: { title: "Empty new" },
+      data: { createdAt: new Date("2027-01-01T00:00:00Z") },
+    });
+
+    for (const query of [
+      "sort=rating&order=asc",
+      "sort=rating&order=desc",
+      "sort=completedAt&order=asc",
+      "sort=completedAt&order=desc",
+    ]) {
+      const res = await agent.get(`/media?${query}`);
+      expect(titlesOf(res.body)).toEqual(["Done", "Empty new", "Empty old"]);
+    }
+  });
+
+  it("pages through a list sorted by the database once per item", async () => {
+    for (const rating of [3, 5, 3, 1, 5]) {
+      await agent.post("/media").send({
+        title: `R${rating}`,
+        type: "book",
+        status: "completed",
+        rating,
+      });
+    }
+
+    const ids = [];
+    for (const page of [1, 2, 3]) {
+      const res = await agent.get(
+        `/media?sort=rating&order=desc&perPage=2&page=${page}`,
+      );
+      expect(res.body).toMatchObject({ totalItems: 5, totalPages: 3 });
+      ids.push(
+        ...(res.body as { items: { id: number }[] }).items.map((i) => i.id),
+      );
+    }
+
+    expect(new Set(ids).size).toBe(5);
+  });
+
+  it("filters, sorts, then pages, returning every item once", async () => {
+    for (const title of ["e", "B", "d", "A", "c"]) {
+      await agent.post("/media").send({ title, type: "book" });
+    }
+    await agent
+      .post("/media")
+      .send({ title: "Done", type: "game", status: "completed", rating: 5 });
+
+    const pages = [];
+    for (const page of [1, 2, 3]) {
+      const res = await agent.get(
+        `/media?status=planned&sort=title&order=asc&perPage=2&page=${page}`,
+      );
+      expect(res.body).toMatchObject({ totalItems: 5, totalPages: 3 });
+      pages.push(...titlesOf(res.body));
+    }
+
+    expect(pages).toEqual(["A", "B", "c", "d", "e"]);
+  });
+
+  it.each([
+    ["sort=Rating", "sort"],
+    ["order=DESC", "order"],
+    ["sort=", "sort"],
+    ["order=", "order"],
+    ["sort=status,rating", "sort"],
+    ["sort=id", "sort"],
+    ["sort=userId", "sort"],
+    ["sort=rating&sort=title", "sort"],
+    ["order=asc&order=desc", "order"],
+  ])("rejects %s", async (query, field) => {
+    const res = await agent.get(`/media?${query}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty(`errors.${field}`);
+  });
 });
 
 describe("another user's items", () => {
@@ -200,6 +360,17 @@ describe("another user's items", () => {
     await agent.post("/media").send({ title: "Dune", type: "book" });
 
     const res = await agent.get("/media");
+
+    expect(res.body).toMatchObject({
+      items: [{ title: "Dune" }],
+      totalItems: 1,
+    });
+  });
+
+  it("lists only the user's own items in any sort order", async () => {
+    await agent.post("/media").send({ title: "Dune", type: "book" });
+
+    const res = await agent.get("/media?sort=title&order=asc");
 
     expect(res.body).toMatchObject({
       items: [{ title: "Dune" }],

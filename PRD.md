@@ -16,8 +16,8 @@ A backend where a person keeps a personal list of books, movies, series and game
 **Media list**
 
 - Create, read, update and delete items. An item has a title, a type (book, movie, series, game), a status (planned, in progress, completed), a rating and a completion date.
-- The list is paginated, newest first, and can be filtered by status.
-- Planned: filter by type, search by title, and sort by any field.
+- The list is paginated and can be filtered by status. It is newest first by default and can be sorted by any field.
+- Planned: filter by type and search by title.
 
 ## Business rules
 
@@ -53,7 +53,7 @@ Status **[change]** marks a rule the code does not follow yet.
 17. `perPage` defaults to 20, with a maximum of 100.
 18. **[change]** The list can be filtered by status and by type, together or separately.
 19. **[change]** Title search is a partial match that ignores case.
-20. **[change]** The list can be sorted by any item field (`title`, `type`, `status`, `rating`, `completedAt`, `createdAt`, `updatedAt`), ascending or descending. The default is newest first (`createdAt` descending).
+20. The list can be sorted by any item field (`title`, `type`, `status`, `rating`, `completedAt`, `createdAt`, `updatedAt`), ascending or descending. The default is newest first (`createdAt` descending).
 
 ## Open questions
 
