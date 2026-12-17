@@ -2,9 +2,12 @@ import createError from "http-errors";
 import { Prisma } from "../../generated/prisma/client.ts";
 import { prisma } from "../db/prisma.ts";
 import { applyCompletionRule } from "./completion-rule.ts";
+import { compareTitles, sqlOrderBy } from "./media-sort.ts";
 import type {
   CreateMediaInput,
+  MediaSortField,
   MediaStatusValue,
+  SortOrder,
   UpdateMediaInput,
 } from "./media.schema.ts";
 
@@ -27,6 +30,8 @@ export type MediaItem = Prisma.MediaItemGetPayload<{
 
 type ListParams = {
   status?: MediaStatusValue;
+  sort: MediaSortField;
+  order: SortOrder;
   page: number;
   perPage: number;
 };
@@ -35,29 +40,59 @@ type MediaPage = {
   items: MediaItem[];
   page: number;
   perPage: number;
+  sort: MediaSortField;
+  order: SortOrder;
   totalItems: number;
   totalPages: number;
 };
 
+// The server filters, then sorts, then takes the page. Every field but
+// `title` is sorted and paged by the database. Titles need a collation
+// SQLite lacks: only the id, title and createdAt of the matching items are
+// loaded and sorted in memory, then the page's items are read by id.
 export async function list(
   userId: number,
-  { status, page, perPage }: ListParams,
+  { status, sort, order, page, perPage }: ListParams,
 ): Promise<MediaPage> {
   const where = { userId, status };
-  const [items, totalItems] = await Promise.all([
-    prisma.mediaItem.findMany({
+  const skip = (page - 1) * perPage;
+  let items: MediaItem[];
+  let totalItems: number;
+
+  if (sort === "title") {
+    const rows = await prisma.mediaItem.findMany({
       where,
+      select: { id: true, title: true, createdAt: true },
+    });
+    rows.sort(compareTitles(order));
+    const pageIds = rows.slice(skip, skip + perPage).map((row) => row.id);
+    const pageItems = await prisma.mediaItem.findMany({
+      where: { id: { in: pageIds }, userId },
       select: mediaSelect,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
-    }),
-    prisma.mediaItem.count({ where }),
-  ]);
+    });
+    const byId = new Map(pageItems.map((item) => [item.id, item]));
+    // An item deleted between the two queries is left out.
+    items = pageIds.flatMap((id) => byId.get(id) ?? []);
+    totalItems = rows.length;
+  } else {
+    [items, totalItems] = await Promise.all([
+      prisma.mediaItem.findMany({
+        where,
+        select: mediaSelect,
+        orderBy: sqlOrderBy(sort, order),
+        skip,
+        take: perPage,
+      }),
+      prisma.mediaItem.count({ where }),
+    ]);
+  }
+
   return {
     items,
     page,
     perPage,
+    sort,
+    order,
     totalItems,
     totalPages: Math.ceil(totalItems / perPage),
   };
