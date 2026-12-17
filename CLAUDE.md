@@ -10,7 +10,7 @@ Run these after every change. All three pass on a clean checkout:
 - `npm run typecheck`
 - `npm run format:check`. To fix formatting, run `npm run format`; it rewrites files.
 
-To run the server: `npm run dev` (port from `PORT` in `.env`, default 3000). Demo login: `demo@example.com` / `password123`.
+To run the server: `npm run dev` (port from `PORT` in `.env`, default 3000). Demo login: `demo@example.com` / `password123`. API docs: Swagger UI at `/docs`, raw description at `/docs/openapi.yaml`.
 
 ## Reuse before writing new code
 
@@ -40,6 +40,14 @@ Request flow: router → `validate` → controller → service → Prisma. New f
   - `npm test` deletes `test.db` and runs `prisma migrate deploy` against it (`vitest.global-setup.ts`).
   - Router tests clear all users in `beforeEach`.
 - **Seed data**: the seed contains the same title under different types ("The Witcher", "Dune"). Keep it in step with any uniqueness rule.
+
+## API description
+
+`docs/openapi.yaml` describes every endpoint under `/auth` and `/media`; see `specs/api-docs.md`.
+
+- **A change to an endpoint updates `docs/openapi.yaml` in the same commit**: routes, fields, limits, status codes, rules and examples.
+- A new API router goes into `apiRouters` in `src/app.ts`. `src/docs/openapi.test.ts` fails when the routes and the description differ, or the description is invalid. It does not check fields or responses, so keep those in step by hand.
+- A `PRD.md` rule marked **[change]** that the server does not follow yet is labelled where it applies: the `description` starts with `**Not implemented yet.**` and the element has `x-not-implemented: true`. The change that implements the rule removes both and describes the new behaviour.
 
 ## Docs
 

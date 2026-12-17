@@ -60,8 +60,17 @@ A frontend developer learns the whole HTTP contract of mediateka-api from one pl
 - API versioning such as `/v1`, and generating a client for the frontend.
 - Changing the error format or any existing endpoint behaviour.
 
-## Open questions
+## Decisions
 
-- **Which status codes are important**: the description lists only those, but the line is not drawn yet. For example, is 500 among them?
-- **Duplicate message text** of the 409 response.
-- **Wording and form of the "not implemented yet" label**, so a reader and a test can find it the same way everywhere.
+Settled by the user on 2026-12-17:
+
+- **Status codes**: each endpoint lists its success response and the 400, 401, 404 and 409 responses that apply to it. 500 is not listed per endpoint; the top-level description says any endpoint can return 500 `{ "message": "Internal server error" }`.
+- **409 message**: `A media item with this title and type already exists`.
+- **"Not implemented yet" label**: the element's `description` starts with `**Not implemented yet.**`, and the same element carries `x-not-implemented: true`. The sync test checks that the two always appear together.
+
+Made during implementation on 2026-12-17:
+
+- **Sort parameters**: `PRD.md` names no parameters for rule 20, so the description uses `sort` (an item field, default `createdAt`) and `order` (`asc` or `desc`, default `desc`). The task that implements sorting keeps these names or changes the description with it.
+- **No example on labelled query parameters**: Swagger UI fills a parameter's example into "Try it out", which would send a filter the server ignores and suggest the list was filtered. Labelled parameters carry no `example`.
+- **Sync test scope**: besides routes and validity, the test fails when the app mounts a router outside `apiRouters` in `src/app.ts`, or when a label and its `x-not-implemented` flag appear without each other. It sets no minimum number of labels, so it stays green once every rule is implemented.
+- **Served files**: `/docs/assets` serves only `swagger-ui.css` and `swagger-ui-bundle.js`; the rest of `swagger-ui-dist` (its demo page, `package.json`, source maps) is not served. The package's install analytics are off (`scarfSettings` in `package.json`).
