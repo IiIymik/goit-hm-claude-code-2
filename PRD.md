@@ -35,7 +35,7 @@ Status **[change]** marks a rule the code does not follow yet.
 **Items**
 
 7. A title is 1 to 100 characters, with surrounding whitespace trimmed.
-8. **[change]** A user cannot have two items with the same title and type; creating or renaming into such a pair is rejected. The same title with a different type is allowed (the seed has "Dune" as a movie and a book).
+8. **[change]** A user cannot have two items with the same title and type; creating or renaming into such a pair is rejected. The same title with a different type is allowed (the seed has "Dune" as a movie and a book). The title comparison is case-sensitive: "dune" (book) and "Dune" (book) are different items.
 9. An item belongs to one user. Another user's item behaves as if it does not exist (404).
 10. Requests with unknown fields are rejected.
 
@@ -57,7 +57,6 @@ Status **[change]** marks a rule the code does not follow yet.
 
 ## Open questions
 
-- **Duplicates**: does the title comparison ignore case, i.e. is "dune" (book) a duplicate of "Dune" (book)?
 - **Log out of all sessions**:
   - What is the endpoint?
   - Does it also end the current session?
