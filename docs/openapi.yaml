@@ -220,9 +220,22 @@ paths:
         - name: type
           in: query
           description: |
-            **Not implemented yet.** Only items of this type. It can be
-            combined with `status`. Today the server ignores this parameter.
-          x-not-implemented: true
+            Only items of this type: `book`, `movie`, `series` or `game`.
+            Without `type` the list holds items of every type.
+
+            - It works alone or together with `status`:
+              `?type=book&status=completed` returns only completed books.
+            - Filtering comes before sorting and paging: `totalItems` and
+              `totalPages` count only the matching items, and `sort`,
+              `order`, `page` and `perPage` work as without `type`.
+            - A type the user has no items of returns an empty `items` list
+              with `totalItems: 0` and `totalPages: 0`.
+            - The response does not state the applied `type`.
+            - One value per request. Values are matched exactly, case
+              included; an empty, unknown, repeated or comma-separated value
+              (`type=Movie`, `type=`, `type=movie&type=series`,
+              `type=movie,series`) is a 400. When `type` and `status` are
+              both invalid, the 400 lists errors for both.
           schema:
             $ref: "#/components/schemas/MediaType"
         - name: search
@@ -351,6 +364,13 @@ paths:
                     errors:
                       perPage:
                         - "Too big: expected number to be <=100"
+                invalidType:
+                  summary: "GET /media?type=anime"
+                  value:
+                    message: 'type: Invalid option: expected one of "book"|"movie"|"series"|"game"'
+                    errors:
+                      type:
+                        - 'Invalid option: expected one of "book"|"movie"|"series"|"game"'
                 invalidSort:
                   summary: "GET /media?sort=Rating"
                   value:

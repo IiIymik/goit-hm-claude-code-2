@@ -47,6 +47,6 @@ A client asks `GET /media` for only the user's items of one type (`book`, `movie
 - Item counts per type in the response.
 - Remembering a user's chosen filter; the client sends `type` with every request.
 
-## Open questions
+## Decisions
 
-- When both `type` and `status` are invalid in one request, does the 400 list errors for both fields, or is one enough?
+- When both `type` and `status` are invalid in one request, the 400 lists errors for both fields (user's answer of 2026-12-17).
